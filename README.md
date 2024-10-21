@@ -7,3 +7,4 @@ Segmentation of entosis images on cell cultures
   - Healthy Cells
   - Edge Detection
   - Proximity boxing
+  - Predict wether the image is usable or not 
