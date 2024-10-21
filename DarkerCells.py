@@ -1,0 +1,64 @@
+## Entosis - Darker Cells Segmentation
+
+# Libraries
+import cv2
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Load the image
+image_path = 'C:/Users/mvl16/OneDrive - The University of Akron/Desktop/Entosis/BxPC3_29a.jpg'
+image = cv2.imread(image_path)
+
+# Convert to grayscale
+gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+
+# Apply Otsu's thresholding to calculate the threshold value
+otsu_threshold_value, _ = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+
+# Calculate the mean intensity of the grayscale image
+mean_intensity = np.mean(gray)
+
+# Calculate the adjusted threshold by subtracting a fraction of the mean intensity
+adjusted_threshold_value = max(otsu_threshold_value - 0.25 * mean_intensity, 0)
+
+# Apply the new threshold
+_, thresholded = cv2.threshold(gray, adjusted_threshold_value, 255, cv2.THRESH_BINARY_INV)
+
+# Find contours in the thresholded image
+contours, _ = cv2.findContours(thresholded, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+# Calculate the mean area of the contours
+areas = [cv2.contourArea(cnt) for cnt in contours]
+mean_area = np.mean(areas)
+
+# Use a scaling factor to filter out smaller objects 
+scaling_factor = 5
+area_threshold = scaling_factor * mean_area
+
+# Create a mask to keep only contours with an area larger than the scaled area threshold
+filtered_mask = np.zeros_like(thresholded)
+for cnt in contours:
+    if cv2.contourArea(cnt) >= area_threshold:
+        cv2.drawContours(filtered_mask, [cnt], -1, 255, thickness=cv2.FILLED)
+
+# Mask the original image to keep only the larger regions
+masked_image = cv2.bitwise_and(image, image, mask=filtered_mask)
+
+# Display the results
+plt.figure(figsize=(15, 5))
+plt.subplot(1, 3, 1)
+plt.title("Original Image")
+plt.imshow(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+plt.axis('off')
+
+plt.subplot(1, 3, 2)
+plt.title("Thresholded Image")
+plt.imshow(thresholded, cmap='gray')
+plt.axis('off')
+
+plt.subplot(1, 3, 3)
+plt.title("Darker Nucleus")
+plt.imshow(cv2.cvtColor(masked_image, cv2.COLOR_BGR2RGB))
+plt.axis('off')
+
+plt.show()
