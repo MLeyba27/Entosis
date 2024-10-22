@@ -6,7 +6,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 # Load the image
-image_path = 'C:/Users/mvl16/OneDrive - The University of Akron/Desktop/Entosis/BxPC3_29a.jpg'
+image_path = 'C:/Users/mvl16/OneDrive - The University of Akron/Desktop/Entosis/BxPC3_50.jpg'
 image = cv2.imread(image_path)
 
 # Convert to grayscale
@@ -32,7 +32,7 @@ areas = [cv2.contourArea(cnt) for cnt in contours]
 mean_area = np.mean(areas)
 
 # Use a scaling factor to filter out smaller objects 
-scaling_factor = 5
+scaling_factor = 1.5 ############################################ Automate this
 area_threshold = scaling_factor * mean_area
 
 # Create a mask to keep only contours with an area larger than the scaled area threshold
@@ -46,17 +46,12 @@ masked_image = cv2.bitwise_and(image, image, mask=filtered_mask)
 
 # Display the results
 plt.figure(figsize=(15, 5))
-plt.subplot(1, 3, 1)
+plt.subplot(1, 2, 1)
 plt.title("Original Image")
 plt.imshow(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
 plt.axis('off')
 
-plt.subplot(1, 3, 2)
-plt.title("Thresholded Image")
-plt.imshow(thresholded, cmap='gray')
-plt.axis('off')
-
-plt.subplot(1, 3, 3)
+plt.subplot(1, 2, 2)
 plt.title("Darker Nucleus")
 plt.imshow(cv2.cvtColor(masked_image, cv2.COLOR_BGR2RGB))
 plt.axis('off')
