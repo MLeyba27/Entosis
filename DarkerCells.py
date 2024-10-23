@@ -6,7 +6,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 # Load the image
-image_path = 'C:/Users/mvl16/OneDrive - The University of Akron/Desktop/Entosis/BxPC3_50.jpg'
+image_path = 'C:/Users/mvl16/OneDrive - The University of Akron/Desktop/Entosis/BxPC3_33.jpg'
 image = cv2.imread(image_path)
 
 # Convert to grayscale
@@ -32,7 +32,7 @@ areas = [cv2.contourArea(cnt) for cnt in contours]
 mean_area = np.mean(areas)
 
 # Use a scaling factor to filter out smaller objects 
-scaling_factor = 1.5 ############################################ Automate this
+scaling_factor = 1.5  # Adjust this factor as needed
 area_threshold = scaling_factor * mean_area
 
 # Create a mask to keep only contours with an area larger than the scaled area threshold
@@ -44,16 +44,32 @@ for cnt in contours:
 # Mask the original image to keep only the larger regions
 masked_image = cv2.bitwise_and(image, image, mask=filtered_mask)
 
-# Display the results
+# Create a copy of the original image to highlight the contours
+highlighted_image = image.copy()
+
+# Draw the filtered contours on the copied image
+for cnt in contours:
+    if cv2.contourArea(cnt) >= area_threshold:
+        cv2.drawContours(highlighted_image, [cnt], -1, (0, 0, 255), thickness=2)  # Red color for highlighting
+
+# Display the original image
 plt.figure(figsize=(15, 5))
-plt.subplot(1, 2, 1)
 plt.title("Original Image")
 plt.imshow(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
 plt.axis('off')
+plt.show()
 
-plt.subplot(1, 2, 2)
-plt.title("Darker Nucleus")
+# Display the image with highlighted darker nucleus
+plt.figure(figsize=(15, 5))
+plt.title("Highlighted Darker Nucleus")
+plt.imshow(cv2.cvtColor(highlighted_image, cv2.COLOR_BGR2RGB))
+plt.axis('off')
+plt.show()
+
+# Display the masked image
+plt.figure(figsize=(15, 5))
+plt.title("Masked Image (Filtered Larger Regions)")
 plt.imshow(cv2.cvtColor(masked_image, cv2.COLOR_BGR2RGB))
 plt.axis('off')
-
 plt.show()
+
