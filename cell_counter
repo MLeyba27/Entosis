@@ -1,0 +1,4 @@
+def cell_counter(contours):
+    
+    numcells = len(contours)
+    return numcells
