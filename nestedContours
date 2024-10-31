@@ -1,0 +1,93 @@
+import cv2 as cv
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib as mpl
+
+image_path = r"C:\Users\emr115\Documents\0Schooldocs\Research\Entosis\imgs\BxPC3_35b.jpg"
+image = cv.imread(image_path)
+
+b,g,r = cv.split(image)
+g = np.zeros_like(r)
+
+# Create an image with the blue and red channels; convert the image to grayscale
+brimg = cv.merge([b,g,r])
+graybr = cv.cvtColor(brimg, cv.COLOR_BGR2GRAY)
+
+
+cv.imshow('gbr', graybr)
+cv.waitKey(0)
+cv.destroyAllWindows()
+
+# Increase contrast through alpha/beta matrix adjustment (alpha = grain, 
+# beta = bias, aka contrast/brightness, respectively)
+graybr2 = cv.convertScaleAbs(graybr, alpha=2, beta=0)
+
+cv.imshow('gbr', graybr2)
+cv.waitKey(0)
+cv.destroyAllWindows()
+
+# Adaptive thresholding using high precision (T value) and high specificity (C value)
+thresholded = cv.adaptiveThreshold(graybr2, 255, cv.ADAPTIVE_THRESH_MEAN_C,
+                                  cv.THRESH_BINARY_INV,19,3)
+# Determine contours and heirarchy (contours used to determine which to look
+# at, hierarchy used to find entosis)
+contours, _ = cv.findContours(thresholded, cv.RETR_TREE, cv.CHAIN_APPROX_TC89_KCOS)
+
+# Get rid of areas smaller than 1.5xaverage
+areas = [cv.contourArea(cnt) for cnt in contours]
+mean_area = np.mean(areas)
+upper = mean_area*8  
+
+# Creating a mask from the relevant contours
+filtered_mask = np.zeros_like(thresholded)
+for cnt in contours:
+    if cv.contourArea(cnt) >= upper:
+        cv.drawContours(filtered_mask, [cnt], -1, 255, thickness=3)
+
+
+streld = cv.getStructuringElement(cv.MORPH_ELLIPSE, (6,6))
+strele = cv.getStructuringElement(cv.MORPH_ELLIPSE, (3,3))
+
+
+smoothed_image = cv.dilate(filtered_mask, streld)
+smoothed_image = cv.erode(filtered_mask, strele)
+
+
+smoothed_contours, hierarchy = cv.findContours(smoothed_image, cv.RETR_TREE, cv.CHAIN_APPROX_NONE)
+
+mask2 = np.zeros_like(thresholded)
+for cnt in smoothed_contours:
+    cv.drawContours(mask2, [cnt],-1,255,thickness = 1)
+
+
+
+masked_image = cv.bitwise_and(image, image, mask=filtered_mask)
+
+masked_dilated = cv.bitwise_and(image,image,mask = smoothed_image)
+
+# cv.imshow('masked', masked_image)
+# cv.waitKey(0)
+# cv.destroyAllWindows()
+
+
+
+plt.figure(figsize=(15, 5))
+plt.title('masked')
+plt.imshow(cv.cvtColor(masked_image, cv.COLOR_BGR2RGB))
+plt.axis('off')
+mpl.rcParams['figure.dpi']= 300
+plt.show()
+
+plt.figure(figsize=(15, 5))
+plt.title('dilated')
+plt.imshow(cv.cvtColor(masked_dilated, cv.COLOR_BGR2RGB))
+plt.axis('off')
+mpl.rcParams['figure.dpi']= 300
+plt.show()
+
+plt.figure(figsize=(15, 5))
+plt.title('goodcontours')
+plt.imshow(mask2)
+plt.axis('off')
+mpl.rcParams['figure.dpi']= 300
+plt.show()
