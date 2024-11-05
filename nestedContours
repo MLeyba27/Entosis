@@ -1,10 +1,11 @@
 import cv2 as cv
 import numpy as np
 import matplotlib.pyplot as plt
-import matplotlib as mpl
+from matplotlib import  rcParams 
 
-image_path = r"C:\Users\emr115\Documents\0Schooldocs\Research\Entosis\imgs\BxPC3_35b.jpg"
+image_path = r"C:\Users\emr115\Documents\0Schooldocs\Research\Entosis\imgs\Snap-99.jpg"
 image = cv.imread(image_path)
+grayim = cv.cvtColor(image, cv.COLOR_BGR2GRAY)
 
 b,g,r = cv.split(image)
 g = np.zeros_like(r)
@@ -14,21 +15,20 @@ brimg = cv.merge([b,g,r])
 graybr = cv.cvtColor(brimg, cv.COLOR_BGR2GRAY)
 
 
-cv.imshow('gbr', graybr)
-cv.waitKey(0)
-cv.destroyAllWindows()
+# cv.imshow('gbr', graybr)
+# cv.waitKey(0)
+# cv.destroyAllWindows()
 
 # Increase contrast through alpha/beta matrix adjustment (alpha = grain, 
 # beta = bias, aka contrast/brightness, respectively)
-graybr2 = cv.convertScaleAbs(graybr, alpha=2, beta=0)
+graybr2 = cv.convertScaleAbs(graybr, alpha=3, beta=0)
 
-cv.imshow('gbr', graybr2)
-cv.waitKey(0)
-cv.destroyAllWindows()
+# cv.imshow('gbr', graybr2)
+# cv.waitKey(0)
+# cv.destroyAllWindows()
 
 # Adaptive thresholding using high precision (T value) and high specificity (C value)
-thresholded = cv.adaptiveThreshold(graybr2, 255, cv.ADAPTIVE_THRESH_MEAN_C,
-                                  cv.THRESH_BINARY_INV,19,3)
+thresholded = cv.adaptiveThreshold(grayim, 255, cv.ADAPTIVE_THRESH_MEAN_C,  cv.THRESH_BINARY_INV,19,3)
 # Determine contours and heirarchy (contours used to determine which to look
 # at, hierarchy used to find entosis)
 contours, _ = cv.findContours(thresholded, cv.RETR_TREE, cv.CHAIN_APPROX_TC89_KCOS)
@@ -36,58 +36,88 @@ contours, _ = cv.findContours(thresholded, cv.RETR_TREE, cv.CHAIN_APPROX_TC89_KC
 # Get rid of areas smaller than 1.5xaverage
 areas = [cv.contourArea(cnt) for cnt in contours]
 mean_area = np.mean(areas)
-upper = mean_area*8  
+lower = mean_area*8  
 
 # Creating a mask from the relevant contours
 filtered_mask = np.zeros_like(thresholded)
 for cnt in contours:
-    if cv.contourArea(cnt) >= upper:
+    if cv.contourArea(cnt) >= lower:
         cv.drawContours(filtered_mask, [cnt], -1, 255, thickness=3)
 
-
-streld = cv.getStructuringElement(cv.MORPH_ELLIPSE, (6,6))
+# Structuring elements for morphological operations
+streld = cv.getStructuringElement(cv.MORPH_ELLIPSE, (7,7))
 strele = cv.getStructuringElement(cv.MORPH_ELLIPSE, (3,3))
 
-
+# Dilation followed by erosion to smooth image and connect small holes while
+# keeping the integrity of the mask
 smoothed_image = cv.dilate(filtered_mask, streld)
 smoothed_image = cv.erode(filtered_mask, strele)
 
+# smoothed_image = cv.morphologyEx(filtered_mask, cv.MORPH_GRADIENT, strele)
 
+
+
+# Finding the contours and hierarchies of the image post-morphological operations
 smoothed_contours, hierarchy = cv.findContours(smoothed_image, cv.RETR_TREE, cv.CHAIN_APPROX_NONE)
 
+
+# Draws the contours into a BW image for analysis and future masking
 mask2 = np.zeros_like(thresholded)
 for cnt in smoothed_contours:
     cv.drawContours(mask2, [cnt],-1,255,thickness = 1)
 
+# Initializes variables to be used in the hierarchy analysis
+parent = -2
+finalcnts = []
+
+# Eliminates the depth value for the hieararchy matrix; initializes indexing 
+# variable for finding which contours have grandchildren
+x = hierarchy
+hierarchy = x[0,:,:]
+i=0
+for cnt in hierarchy:
+    # Finds the grandchildren contours and creates a list finalcnts
+    if cnt[2] != -1:
+        parent = i
+    for cnt in hierarchy:
+        if cnt[3] == parent and cnt[2] != -1:
+            finalcnts.append(parent)
+            
+    i=i+1
+
+# Takes away any duplications and makes the variable into a list
+finalcnts = list(set(finalcnts))
+
+# Removes the non-grandchildren contours; creates a highlight on the original image
+highlighted_image = image.copy()
+for cnt in finalcnts:
+    smoothcnt = smoothed_contours[cnt]
+    cv.drawContours(highlighted_image,[smoothcnt],-1,(255,0,150),thickness=cv.FILLED)
 
 
-masked_image = cv.bitwise_and(image, image, mask=filtered_mask)
-
-masked_dilated = cv.bitwise_and(image,image,mask = smoothed_image)
+# masked_dilated = cv.bitwise_and(image,image,mask = smoothed_image)
 
 # cv.imshow('masked', masked_image)
 # cv.waitKey(0)
 # cv.destroyAllWindows()
 
-
-
 plt.figure(figsize=(15, 5))
-plt.title('masked')
-plt.imshow(cv.cvtColor(masked_image, cv.COLOR_BGR2RGB))
+plt.title('contours')
+plt.imshow(cv.cvtColor(mask2, cv.COLOR_BGR2RGB))
 plt.axis('off')
-mpl.rcParams['figure.dpi']= 300
+# rcParams['figure.dpi']= 300
 plt.show()
 
 plt.figure(figsize=(15, 5))
-plt.title('dilated')
-plt.imshow(cv.cvtColor(masked_dilated, cv.COLOR_BGR2RGB))
+plt.title('highlighted image')
+plt.imshow(cv.cvtColor(highlighted_image, cv.COLOR_BGR2RGB))
 plt.axis('off')
-mpl.rcParams['figure.dpi']= 300
+# rcParams['figure.dpi']= 300
 plt.show()
 
-plt.figure(figsize=(15, 5))
-plt.title('goodcontours')
-plt.imshow(mask2)
-plt.axis('off')
-mpl.rcParams['figure.dpi']= 300
-plt.show()
+
+
+
+
+
+
