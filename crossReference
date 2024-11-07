@@ -1,0 +1,42 @@
+import numpy as np
+import cv2 as cv
+import matplotlib.pyplot as plt
+import itertools
+
+# input - BW images detailing the highlighted areas of the different methods.
+
+def crossReference(DarkerCellsBW, EdgeDetectionBW, CircularityBW, ProximityBW, NestedContoursBW):
+    
+    # Possibly include here a dilation to increase the contour areas if the X-referencing isn't working
+
+
+    # Creates a 3D matrix of all of the
+    allMethods = np.zeros((5,np.size(DarkerCellsBW,0),np.size(DarkerCellsBW,1)))
+    allMethods[0,:,:] = DarkerCellsBW
+    allMethods[1,:,:] = EdgeDetectionBW
+    allMethods[2,:,:] = CircularityBW
+    allMethods[3,:,:] = ProximityBW
+    # allMethods[4,:,:] = NestedContoursBW
+    
+    # Creates a matrix where each row shows each possible combination of three
+    # for the five different things to X-reference
+    lst = [0,1,2,3,4]
+    combs = []
+    els = [np.array(x) for x in itertools.combinations(lst, 3)]
+    combs.extend(els)
+    combs = np.array(combs)
+    
+    
+    xref = np.zeros((10,np.size(DarkerCellsBW,0),np.size(DarkerCellsBW,1)))
+    
+    i=0
+    for comb in combs:
+        x=[] 
+        y=[] 
+        z=[]
+        x = allMethods[comb[0],:,:]
+        y = allMethods[comb[1],:,:]
+        z = allMethods[comb[2],:,:]
+        xref[i,0] = all([np.where(x == y, x, y), np.where(x == z, x, z)])
+
+        i = i+1
