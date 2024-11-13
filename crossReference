@@ -3,40 +3,92 @@ import cv2 as cv
 import matplotlib.pyplot as plt
 import itertools
 
-# input - BW images detailing the highlighted areas of the different methods.
+# Input - BW images detailing the mask regions of the different methods.
+# Output - Mask to be imposed over the original image OR the original image 
+#          with the regions of entosis highlighted - whichever makes more sense
 
 def crossReference(DarkerCellsBW, EdgeDetectionBW, CircularityBW, ProximityBW, NestedContoursBW):
     
     # Possibly include here a dilation to increase the contour areas if the X-referencing isn't working
 
 
-    # Creates a 3D matrix of all of the
+    # Creates a 3D matrix of all of the methods
     allMethods = np.zeros((5,np.size(DarkerCellsBW,0),np.size(DarkerCellsBW,1)))
     allMethods[0,:,:] = DarkerCellsBW
     allMethods[1,:,:] = EdgeDetectionBW
     allMethods[2,:,:] = CircularityBW
     allMethods[3,:,:] = ProximityBW
-    # allMethods[4,:,:] = NestedContoursBW
+    allMethods[4,:,:] = NestedContoursBW
+    
+    allMethods = np.uint8(allMethods)
     
     # Creates a matrix where each row shows each possible combination of three
     # for the five different things to X-reference
-    lst = [0,1,2,3,4]
+    lst = np.uint8(np.linspace(0,len(allMethods)-1,len(allMethods)))
     combs = []
     els = [np.array(x) for x in itertools.combinations(lst, 3)]
     combs.extend(els)
-    combs = np.array(combs)
+    combs = np.uint8(np.array(combs))
     
+    # Initiates an empty matrix of size 10 deep for each of the combinations given the rows of combs
+    xref = np.uint8(np.zeros((len(combs),np.size(DarkerCellsBW,0),np.size(DarkerCellsBW,1))))
     
-    xref = np.zeros((10,np.size(DarkerCellsBW,0),np.size(DarkerCellsBW,1)))
-    
+    #Initiates an indexing variable for extending the matrix. Fix later?
     i=0
     for comb in combs:
-        x=[] 
-        y=[] 
-        z=[]
+        # Initializes/empties the shorthand matricies
+        x=np.uint8([])
+        y=np.uint8([]) 
+        z=np.uint8([])
+        # Creates the shorthand matrices from allMethods using the combination 
+        # that the loop is currently on.
         x = allMethods[comb[0],:,:]
         y = allMethods[comb[1],:,:]
         z = allMethods[comb[2],:,:]
-        xref[i,0] = all([np.where(x == y, x, y), np.where(x == z, x, z)])
+        
+        # Creates a temporary matrix of all of the places where x does not equal
+        # y does not equal z. Initially, this makes those areas "true", and I 
+        # need them to be false, so the matrix gets inverted.
+        temp = np.where(x!=y,x,0) & np.where(x!=z,x,0)
+        temp = np.invert(temp)
+        
+        # If the temporary inverted matrix equals x, y, and z, it prints that 
+        # area (in white). Otherwise, it turns it into a zero.
+        xref[i,:,:] = np.where(temp == x,temp,0) & np.where(temp == y,temp,0) & np.where(temp == z,temp,0)
 
         i = i+1
+    
+    # Combines all highlighted areas into one final mask
+    final_mask = np.uint8(np.zeros_like(allMethods[0,:,:]))
+    for layer in xref:
+        final_mask = final_mask + layer
+    
+ # =============================================================================
+ #     To Do:
+ #        Put each "layer" through each method in "allMethods" and extend 
+ #        the mask to encapsulate the entire area that was segmented by the methods
+        
+ #        Impose the final mask over the original image to have a final product
+ 
+ #        Dilate the methods before putting throught the code (especially for 
+ #        nested and irregular contours)
+ # =============================================================================
+    
+    
+    
+    
+    
+    # for no in trial:
+    #     plt.figure(figsize=(15, 5))
+    #     plt.title('xref[i]')
+    #     plt.imshow(cv.cvtColor(xref[no,:,:], cv.COLOR_BGR2RGB))
+    #     plt.axis('off')
+    #     # rcParams['figure.dpi']= 300
+    #     plt.show()
+        
+    plt.figure(figsize=(15, 5))
+    plt.title('OUTPUT')
+    plt.imshow(cv.cvtColor(final_mask, cv.COLOR_BGR2RGB))
+    plt.axis('off')
+    # rcParams['figure.dpi']= 300
+    plt.show()
