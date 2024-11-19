@@ -1,0 +1,61 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Mon Nov 11 13:27:10 2024
+
+@author: mvl16
+"""
+
+import cv2
+import numpy as np
+import os
+
+# Folder path containing the images
+folder_path = 'C:/Users/mvl16/OneDrive - The University of Akron/Desktop/Entosis/'
+
+# Loop through each image in the folder
+for filename in os.listdir(folder_path):
+    # Check if the file is a .jpg (add other formats if needed)
+    if filename.endswith('.jpg'):
+        # Construct the full image path
+        image_path = os.path.join(folder_path, filename)
+        
+        # Load the image
+        image = cv2.imread(image_path)
+
+        # Convert to grayscale
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        
+        # Threshold to binary image (assumes cells are darker than the background)
+        _, binary = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY_INV)
+
+        # Find contours
+        contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+        # Calculate areas for each contour and store in a list
+        cell_areas = [cv2.contourArea(cnt) for cnt in contours]
+
+        # Sort contours by area (largest to smallest)
+        sorted_contours = sorted(contours, key=cv2.contourArea, reverse=True)
+
+        # Find relative size ratios between largest contour (presumed engulfing cell) and others
+        if len(sorted_contours) > 1:
+            engulfing_cell_area = cv2.contourArea(sorted_contours[0])
+
+            relative_size_ratios = []
+            for i in range(1, len(sorted_contours)):
+                engulfed_cell_area = cv2.contourArea(sorted_contours[i])
+                relative_size_ratio = engulfing_cell_area / engulfed_cell_area
+                relative_size_ratios.append((i, relative_size_ratio))
+
+            print("Relative Size Ratios (Engulfing cell to each engulfed cell):")
+            for idx, ratio in relative_size_ratios:
+                print(f"Cell {idx}: Ratio = {ratio:.2f}")
+            else:
+                print("Not enough cells detected for relative size comparison.")
+
+        # Optional: Display image with contours
+        output_image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+        cv2.drawContours(output_image, sorted_contours, -1, (0, 255, 0), 2)
+        cv2.imshow("Cells with Contours", output_image)
+        cv2.waitKey(0)
+        cv2.destroyAllWindows()
