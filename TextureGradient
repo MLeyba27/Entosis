@@ -1,0 +1,54 @@
+import cv2
+import numpy as np
+from skimage.measure import shannon_entropy
+
+# Load the image
+image = cv2.imread('cells_image.jpg', cv2.IMREAD_GRAYSCALE)
+
+# Threshold to binary image (assumes cells are darker than the background)
+_, binary = cv2.threshold(image, 127, 255, cv2.THRESH_BINARY_INV)
+
+# Find contours
+contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+# Function to calculate entropy for a given cell region
+def calculate_entropy(image, contour):
+    # Create a mask for the contour
+    mask = np.zeros(image.shape, dtype=np.uint8)
+    cv2.drawContours(mask, [contour], -1, 255, thickness=cv2.FILLED)
+    
+    # Extract the region of interest (ROI) within the contour
+    cell_region = cv2.bitwise_and(image, image, mask=mask)
+    
+    # Crop the bounding box of the contour for focused entropy calculation
+    x, y, w, h = cv2.boundingRect(contour)
+    cropped_cell = cell_region[y:y+h, x:x+w]
+    
+    # Calculate entropy on the cropped cell region
+    entropy_value = shannon_entropy(cropped_cell)
+    return entropy_value
+
+# Calculate entropy for each cell contour and store results
+cell_entropies = []
+for i, cnt in enumerate(contours):
+    entropy = calculate_entropy(image, cnt)
+    cell_entropies.append((i, entropy))
+
+# Sort cells by entropy (highest to lowest)
+cell_entropies.sort(key=lambda x: x[1], reverse=True)
+
+print("Cell Entropy Values:")
+for idx, entropy in cell_entropies:
+    print(f"Cell {idx}: Entropy = {entropy:.2f}")
+
+# Optional: Display image with contours and entropy annotations
+output_image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+for idx, (i, entropy) in enumerate(cell_entropies):
+    # Draw contours with entropy labels
+    cv2.drawContours(output_image, [contours[i]], -1, (0, 255, 0), 2)
+    x, y, w, h = cv2.boundingRect(contours[i])
+    cv2.putText(output_image, f"{entropy:.2f}", (x, y-10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 0, 0), 1)
+
+cv2.imshow("Cells with Entropy Annotations", output_image)
+cv2.waitKey(0)
+cv2.destroyAllWindows()
