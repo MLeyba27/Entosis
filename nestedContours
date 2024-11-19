@@ -2,48 +2,70 @@ import cv2 as cv
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import  rcParams 
+from statistics import stdev
 
-image_path = r"C:\Users\emr115\Documents\0Schooldocs\Research\Entosis\imgs\Snap-99.jpg"
+image_path = r"C:\Users\emr115\Documents\0Schooldocs\Research\Entosis\imgs\BxPC3_29A.jpg"
 image = cv.imread(image_path)
-grayim = cv.cvtColor(image, cv.COLOR_BGR2GRAY)
 
 b,g,r = cv.split(image)
 g = np.zeros_like(r)
+b = np.zeros_like(r)
+# r = np.zeros_like(r)
 
 # Create an image with the blue and red channels; convert the image to grayscale
-brimg = cv.merge([b,g,r])
-graybr = cv.cvtColor(brimg, cv.COLOR_BGR2GRAY)
+rimg = cv.merge([b,g,r])
+rimg = cv.GaussianBlur(rimg, (7,7), 0)
+
+lab = cv.cvtColor(rimg,cv.COLOR_BGR2LAB)
+l_channel, a, b = cv.split(lab)
+
+clahe = cv.createCLAHE(clipLimit=2.5, tileGridSize=(10,10))
+clahe = cv.createCLAHE(clipLimit=2.5, tileGridSize=(10,10))
+clahe = cv.createCLAHE(clipLimit=2.5, tileGridSize=(10,10))
+cl = clahe.apply(l_channel)
+
+limg = cv.merge((cl,a,b))
+
+enhanced_img = cv.cvtColor(limg, cv.COLOR_LAB2BGR)
+
+grayim = cv.cvtColor(enhanced_img, cv.COLOR_BGR2GRAY)
 
 
-# cv.imshow('gbr', graybr)
-# cv.waitKey(0)
-# cv.destroyAllWindows()
+plt.figure(figsize=(15, 5))
+plt.title('grayscale')
+plt.imshow(cv.cvtColor(grayim, cv.COLOR_BGR2RGB))
+plt.axis('off')
+rcParams['figure.dpi']= 300
+plt.show()
 
-# Increase contrast through alpha/beta matrix adjustment (alpha = grain, 
-# beta = bias, aka contrast/brightness, respectively)
-graybr2 = cv.convertScaleAbs(graybr, alpha=3, beta=0)
-
-# cv.imshow('gbr', graybr2)
-# cv.waitKey(0)
-# cv.destroyAllWindows()
 
 # Adaptive thresholding using high precision (T value) and high specificity (C value)
-thresholded = cv.adaptiveThreshold(grayim, 255, cv.ADAPTIVE_THRESH_MEAN_C,  cv.THRESH_BINARY_INV,19,3)
+thresholded = cv.adaptiveThreshold(grayim, 255, cv.ADAPTIVE_THRESH_MEAN_C,  cv.THRESH_BINARY,21,4)
 # Determine contours and heirarchy (contours used to determine which to look
 # at, hierarchy used to find entosis)
-contours, _ = cv.findContours(thresholded, cv.RETR_TREE, cv.CHAIN_APPROX_TC89_KCOS)
+contours, _ = cv.findContours(thresholded, cv.RETR_TREE, cv.CHAIN_APPROX_TC89_L1)
 
 # Get rid of areas smaller than 1.5xaverage
 areas = [cv.contourArea(cnt) for cnt in contours]
 mean_area = np.mean(areas)
-lower = mean_area*8  
+lower = mean_area*2
+upper = mean_area*90
+perims = [cv.arcLength(cnt, True) for cnt in contours]
+perims = np.setdiff1d(perims, 0)
+avgperim = np.mean(perims)
+perimStd = stdev(perims)
+
+
+height, width = thresholded.shape
 
 # Creating a mask from the relevant contours
 filtered_mask = np.zeros_like(thresholded)
 for cnt in contours:
-    if cv.contourArea(cnt) >= lower:
-        cv.drawContours(filtered_mask, [cnt], -1, 255, thickness=3)
-
+    if cv.contourArea(cnt) >= lower and cv.contourArea(cnt) <= upper:# and cv.arcLength(cnt, False) < avgperim + 0.5*perimStd: 
+        # cv.drawContours(filtered_mask, [cnt], -1, 255, thickness=3)
+        # Check if any point of the contour is on the edge of the image
+        if not any(point[0][0] <= 0 or point[0][0] >= width - 1 or point[0][1] <= 0 or point[0][1] >= height - 1 for point in cnt):
+            cv.drawContours(filtered_mask, [cnt], -1, 255, thickness=3)
 # Structuring elements for morphological operations
 streld = cv.getStructuringElement(cv.MORPH_ELLIPSE, (7,7))
 strele = cv.getStructuringElement(cv.MORPH_ELLIPSE, (3,3))
@@ -53,12 +75,8 @@ strele = cv.getStructuringElement(cv.MORPH_ELLIPSE, (3,3))
 smoothed_image = cv.dilate(filtered_mask, streld)
 smoothed_image = cv.erode(filtered_mask, strele)
 
-# smoothed_image = cv.morphologyEx(filtered_mask, cv.MORPH_GRADIENT, strele)
-
-
-
 # Finding the contours and hierarchies of the image post-morphological operations
-smoothed_contours, hierarchy = cv.findContours(smoothed_image, cv.RETR_TREE, cv.CHAIN_APPROX_NONE)
+smoothed_contours, hierarchy = cv.findContours(smoothed_image, cv.RETR_TREE, cv.CHAIN_APPROX_SIMPLE)
 
 
 # Draws the contours into a BW image for analysis and future masking
@@ -88,11 +106,15 @@ for cnt in hierarchy:
 # Takes away any duplications and makes the variable into a list
 finalcnts = list(set(finalcnts))
 
-# Removes the non-grandchildren contours; creates a highlight on the original image
-highlighted_image = image.copy()
+nested_mask = np.zeros_like(thresholded)
 for cnt in finalcnts:
     smoothcnt = smoothed_contours[cnt]
-    cv.drawContours(highlighted_image,[smoothcnt],-1,(255,0,150),thickness=cv.FILLED)
+    cv.drawContours(nested_mask,[smoothcnt], -1, 255, thickness=cv.FILLED)
+
+NestedContoursBW = nested_mask
+# Removes the non-grandchildren contours; creates a highlight on the original image
+highlighted_image = image.copy()
+highlighted_image[nested_mask==255] = [255,0,150]
 
 
 # masked_dilated = cv.bitwise_and(image,image,mask = smoothed_image)
@@ -105,19 +127,12 @@ plt.figure(figsize=(15, 5))
 plt.title('contours')
 plt.imshow(cv.cvtColor(mask2, cv.COLOR_BGR2RGB))
 plt.axis('off')
-# rcParams['figure.dpi']= 300
+rcParams['figure.dpi']= 300
 plt.show()
 
 plt.figure(figsize=(15, 5))
 plt.title('highlighted image')
 plt.imshow(cv.cvtColor(highlighted_image, cv.COLOR_BGR2RGB))
 plt.axis('off')
-# rcParams['figure.dpi']= 300
+rcParams['figure.dpi']= 300
 plt.show()
-
-
-
-
-
-
-
