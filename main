@@ -1,0 +1,76 @@
+# Entosis 
+
+from kivy.app import App
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.button import Button
+from kivy.uix.image import Image
+from kivy.uix.filechooser import FileChooserIconView
+from kivy.uix.popup import Popup
+from kivy.graphics.texture import Texture
+from PIL import Image as PILImage
+import numpy as np
+
+# class Entosis(Widget):
+#     pass
+
+# class EntosisApp(App):
+#     def build(self):
+#         return Entosis()
+    
+# if __name__ == '__main__':
+#     EntosisApp().run()
+
+class ImageUploaderApp(App):
+    def build(self):
+        self.layout = BoxLayout(orientation='vertical')
+        
+        # Add Image widget to display the image
+        self.image_display = Image()
+        self.layout.add_widget(self.image_display)
+        
+        # Button to open file chooser
+        self.upload_btn = Button(text='Upload Image', size_hint=(1, 0.1))
+        self.upload_btn.bind(on_release=self.show_file_chooser)
+        self.layout.add_widget(self.upload_btn)
+        
+        return self.layout
+
+    def show_file_chooser(self, instance):
+        # Create a file chooser popup
+        self.filechooser = FileChooserIconView()
+        self.filechooser.bind(on_submit=self.load_image)
+
+        self.popup = Popup(title='Select an image', content=self.filechooser, size_hint=(0.9, 0.9))
+        self.popup.open()
+
+    def load_image(self, filechooser, selection, *args):
+        if selection:
+            image_path = selection[0]
+            self.popup.dismiss()
+            self.display_processed_image(image_path)
+
+    def display_processed_image(self, image_path):
+        # Load and process the image using the custom function
+        processed_image = self.process_image(image_path)
+        
+        # Convert the processed image to a Kivy texture
+        texture = self.image_to_texture(processed_image)
+        self.image_display.texture = texture
+
+    def process_image(self, image_path):
+        # Example function to open and process the image
+        img = PILImage.open(image_path)
+        # Apply some processing here (e.g., converting to grayscale)
+        img = img.convert('L')
+        return img
+
+    def image_to_texture(self, pil_image):
+        # Convert PIL image to texture for display in Kivy
+        img_data = np.array(pil_image)
+        texture = Texture.create(size=(img_data.shape[1], img_data.shape[0]), colorfmt='luminance')
+        texture.blit_buffer(img_data.tobytes(), colorfmt='luminance', bufferfmt='ubyte')
+        texture.flip_vertical()
+        return texture
+
+if __name__ == '__main__':
+    ImageUploaderApp().run()
