@@ -1,0 +1,90 @@
+import cv2 as cv
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib import  rcParams
+
+image = cv.imread(r"C:\Users\emr115\Documents\0Schooldocs\Research\Entosis\imgs\BxPC3_33.jpg")
+
+# Turns the BGR image into a LAB image to enhance the contrast of the lab channel
+# through histogram clipping of the image.
+lab = cv.cvtColor(image,cv.COLOR_BGR2LAB)
+l_channel, a, b = cv.split(lab)
+clahe = cv.createCLAHE(clipLimit=2, tileGridSize=(10,10))
+cl = clahe.apply(l_channel)
+
+# Merges the contrasted channels imto from lab to RGB
+enhancedim = cv.cvtColor(cv.merge((cl,a,b)),cv.COLOR_LAB2RGB)
+
+# Takes the second derivative to determine the areas where there is a high 
+# change in gradient
+laplace = cv.Laplacian(enhancedim, cv.CV_32F, ksize=31)
+enhancedim = enhancedim + laplace
+enhancedim = (enhancedim.astype(np.float32))/(np.max(enhancedim))
+gray = cv.cvtColor(enhancedim, cv.COLOR_RGB2GRAY)
+gray = gray*255
+gray = gray.astype(np.uint8)
+
+
+BW = cv.adaptiveThreshold(gray, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, 19, 6)
+
+contours, hierarchy = cv.findContours(BW, cv.RETR_TREE, cv.CHAIN_APPROX_SIMPLE)
+
+x = hierarchy
+hierarchy = x[0,:,:]
+parent = -2
+finalcnts = []
+
+# Eliminates the depth value for the hieararchy matrix; initializes indexing 
+# variable for finding which contours have grandchildren
+# x = hierarchy
+# hierarchy = x[0,:,:]
+i=0
+j=0
+ref = -2
+for cnt in hierarchy:
+    # Finds the grandchildren contours and creates a list finalcnts
+    if cnt[2] != -1:
+        ref = i
+    for cnt in hierarchy:
+        if cnt[3] == ref and cnt[2] != -1:
+            if cnt[2] != -1:
+                parent = j
+            for cnt in hierarchy:
+                if cnt[3] == parent and cnt[2] != -1:
+                    finalcnts.append(parent)
+        j=j+1
+            
+    i=i+1
+
+# Takes away any duplications and makes the variable into a list
+finalcnts = list(set(finalcnts))
+
+nested_mask = np.zeros_like(BW)
+for cnt in finalcnts:
+    smoothcnt = contours[cnt]
+    cv.drawContours(nested_mask,[smoothcnt], -1, 255, thickness=cv.FILLED)
+
+
+
+
+allcnts = np.zeros_like(BW)
+
+for cnt in contours:
+    cv.drawContours(allcnts, [cnt], -1, 1, thickness = 1)
+
+allcnts = allcnts*255
+
+plt.figure(figsize=(15, 5))
+plt.title('gray')
+plt.imshow(cv.cvtColor(allcnts, cv.COLOR_BGR2RGB))
+plt.axis('off')
+# rcParams['figure.dpi']= 300
+plt.show()
+
+plt.figure(figsize=(15, 5))
+plt.title('gray')
+plt.imshow(cv.cvtColor(nested_mask, cv.COLOR_BGR2RGB))
+plt.axis('off')
+# rcParams['figure.dpi']= 300
+plt.show()
+
