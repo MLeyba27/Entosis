@@ -1,76 +1,142 @@
-# Entosis 
+import sys
+import os
+from PyQt5.QtWidgets import (
+    QApplication, QMainWindow, QLabel, QPushButton, QFileDialog, QVBoxLayout, QWidget, QHBoxLayout, QCheckBox
+)
+from PyQt5.QtCore import QTimer, Qt
+from PyQt5.QtGui import QPixmap
+import cv2
 
-from kivy.app import App
-from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.button import Button
-from kivy.uix.image import Image
-from kivy.uix.filechooser import FileChooserIconView
-from kivy.uix.popup import Popup
-from kivy.graphics.texture import Texture
-from PIL import Image as PILImage
-import numpy as np
+# Stub segmentation function
+def segment_entotic_cells(image_path):
+    """
+    Stub function for entotic cell segmentation.
+    Replace with the actual segmentation logic.
+    """
+    # For simplicity, return the input image as output
+    return cv2.imread(image_path)
 
-# class Entosis(Widget):
-#     pass
+class StartWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.init_ui()
 
-# class EntosisApp(App):
-#     def build(self):
-#         return Entosis()
-    
-# if __name__ == '__main__':
-#     EntosisApp().run()
+    def init_ui(self):
+        self.setWindowTitle("Entotic Cell Analyzer")
+        self.setGeometry(100, 100, 800, 600)
 
-class ImageUploaderApp(App):
-    def build(self):
-        self.layout = BoxLayout(orientation='vertical')
-        
-        # Add Image widget to display the image
-        self.image_display = Image()
-        self.layout.add_widget(self.image_display)
-        
-        # Button to open file chooser
-        self.upload_btn = Button(text='Upload Image', size_hint=(1, 0.1))
-        self.upload_btn.bind(on_release=self.show_file_chooser)
-        self.layout.add_widget(self.upload_btn)
-        
-        return self.layout
+        # Start picture
+        self.label = QLabel(self)
+        self.label.setPixmap(QPixmap("logo.png").scaled(600, 600, Qt.KeepAspectRatio))
+        self.label.setAlignment(Qt.AlignCenter)
 
-    def show_file_chooser(self, instance):
-        # Create a file chooser popup
-        self.filechooser = FileChooserIconView()
-        self.filechooser.bind(on_submit=self.load_image)
+        # Timer to switch to the upload window
+        QTimer.singleShot(5000, self.show_upload_window)
 
-        self.popup = Popup(title='Select an image', content=self.filechooser, size_hint=(0.9, 0.9))
-        self.popup.open()
+    def show_upload_window(self):
+        self.upload_window = UploadWindow()
+        self.upload_window.show()
+        self.close()
 
-    def load_image(self, filechooser, selection, *args):
-        if selection:
-            image_path = selection[0]
-            self.popup.dismiss()
-            self.display_processed_image(image_path)
+class UploadWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.init_ui()
 
-    def display_processed_image(self, image_path):
-        # Load and process the image using the custom function
-        processed_image = self.process_image(image_path)
-        
-        # Convert the processed image to a Kivy texture
-        texture = self.image_to_texture(processed_image)
-        self.image_display.texture = texture
+    def init_ui(self):
+        self.setWindowTitle("Upload Image")
+        self.setGeometry(100, 100, 800, 600)
 
-    def process_image(self, image_path):
-        # Example function to open and process the image
-        img = PILImage.open(image_path)
-        # Apply some processing here (e.g., converting to grayscale)
-        img = img.convert('L')
-        return img
+        layout = QVBoxLayout()
 
-    def image_to_texture(self, pil_image):
-        # Convert PIL image to texture for display in Kivy
-        img_data = np.array(pil_image)
-        texture = Texture.create(size=(img_data.shape[1], img_data.shape[0]), colorfmt='luminance')
-        texture.blit_buffer(img_data.tobytes(), colorfmt='luminance', bufferfmt='ubyte')
-        texture.flip_vertical()
-        return texture
+        # Upload button
+        self.upload_btn = QPushButton("Upload Image")
+        self.upload_btn.clicked.connect(self.upload_image)
+        layout.addWidget(self.upload_btn)
 
-if __name__ == '__main__':
-    ImageUploaderApp().run()
+        # Placeholder for uploaded image
+        self.image_label = QLabel("No image uploaded yet.")
+        self.image_label.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.image_label)
+
+        # Proceed button
+        self.proceed_btn = QPushButton("Proceed")
+        self.proceed_btn.setEnabled(False)
+        self.proceed_btn.clicked.connect(self.show_result_window)
+        layout.addWidget(self.proceed_btn)
+
+        container = QWidget()
+        container.setLayout(layout)
+        self.setCentralWidget(container)
+
+    def upload_image(self):
+        file_dialog = QFileDialog()
+        file_path, _ = file_dialog.getOpenFileName(self, "Select an Image", "", "Images (*.png *.jpg *.jpeg)")
+        if file_path:
+            self.image_path = file_path
+            self.image_label.setPixmap(QPixmap(file_path).scaled(400, 300, Qt.KeepAspectRatio))
+            self.proceed_btn.setEnabled(True)
+
+    def show_result_window(self):
+        self.result_window = ResultWindow(self.image_path)
+        self.result_window.show()
+        self.close()
+
+class ResultWindow(QMainWindow):
+    def __init__(self, image_path):
+        super().__init__()
+        self.image_path = image_path
+        self.init_ui()
+
+    def init_ui(self):
+        self.setWindowTitle("Verify Segmentation")
+        self.setGeometry(100, 100, 800, 600)
+
+        layout = QVBoxLayout()
+
+        # Process the image
+        self.segmented_image = segment_entotic_cells(self.image_path)
+
+        # Display segmented image
+        self.image_label = QLabel(self)
+        segmented_pixmap = QPixmap(self.image_path).scaled(400, 300, Qt.KeepAspectRatio)  # Replace with segmented output
+        self.image_label.setPixmap(segmented_pixmap)
+        layout.addWidget(self.image_label)
+
+        # Add interactive checkboxes
+        self.checkboxes = []
+        for i in range(5):  # Example: 5 segmented cells
+            checkbox = QCheckBox(f"Cell {i+1} is entotic")
+            self.checkboxes.append(checkbox)
+            layout.addWidget(checkbox)
+
+        # Finalize button
+        self.finalize_btn = QPushButton("Finalize")
+        self.finalize_btn.clicked.connect(self.finalize_results)
+        layout.addWidget(self.finalize_btn)
+
+        container = QWidget()
+        container.setLayout(layout)
+        self.setCentralWidget(container)
+
+    def finalize_results(self):
+        # Highlight entotic cells and count them
+        entotic_count = sum(cb.isChecked() for cb in self.checkboxes)
+        final_image_path = os.path.join("results", "final_image.png")
+        os.makedirs("results", exist_ok=True)
+
+        # Save final image (placeholder logic)
+        cv2.imwrite(final_image_path, self.segmented_image)
+
+        # Save results
+        with open(os.path.join("results", "results.txt"), "w") as f:
+            f.write(f"Entotic Cells Count: {entotic_count}\n")
+
+        # Show completion message
+        self.image_label.setText(f"Final image saved with {entotic_count} entotic cells.")
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    start_window = StartWindow()
+    start_window.show()
+    sys.exit(app.exec_())
