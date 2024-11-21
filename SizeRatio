@@ -1,61 +1,155 @@
-# -*- coding: utf-8 -*-
-"""
-Created on Mon Nov 11 13:27:10 2024
-
-@author: mvl16
-"""
-
 import cv2
 import numpy as np
 import os
+import matplotlib.pyplot as plt
 
 # Folder path containing the images
 folder_path = 'C:/Users/mvl16/OneDrive - The University of Akron/Desktop/Entosis/'
 
+# Minimum area threshold to filter out small contours (noise)
+min_area_threshold = 750
+
+# Maximum area threshold to filter out large contours
+max_area_threshold = 5000  # Set this to the maximum area value you desire
+
 # Loop through each image in the folder
 for filename in os.listdir(folder_path):
-    # Check if the file is a .jpg (add other formats if needed)
     if filename.endswith('.jpg'):
-        # Construct the full image path
         image_path = os.path.join(folder_path, filename)
-        
+
         # Load the image
         image = cv2.imread(image_path)
 
         # Convert to grayscale
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-        
-        # Threshold to binary image (assumes cells are darker than the background)
-        _, binary = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY_INV)
+
+        # Enhance contrast using CLAHE
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(2, 2))
+        enhanced_gray = clahe.apply(gray)
+
+        # Apply adaptive thresholding
+        binary = cv2.adaptiveThreshold(
+            enhanced_gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+            cv2.THRESH_BINARY_INV, 71, 7
+        )
 
         # Find contours
         contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
-        # Calculate areas for each contour and store in a list
-        cell_areas = [cv2.contourArea(cnt) for cnt in contours]
+        # Filter contours by minimum and maximum area
+        contours = [cnt for cnt in contours if min_area_threshold < cv2.contourArea(cnt) < max_area_threshold]
 
-        # Sort contours by area (largest to smallest)
-        sorted_contours = sorted(contours, key=cv2.contourArea, reverse=True)
+        # Remove contours touching the edges
+        height, width = binary.shape
+        filtered_contours = []
+        for cnt in contours:
+            if not any((point[0][0] <= 0 or point[0][0] >= width - 1 or
+                        point[0][1] <= 0 or point[0][1] >= height - 1) for point in cnt):
+                filtered_contours.append(cnt)
 
-        # Find relative size ratios between largest contour (presumed engulfing cell) and others
-        if len(sorted_contours) > 1:
-            engulfing_cell_area = cv2.contourArea(sorted_contours[0])
+        if not filtered_contours:
+            print(f"No valid contours detected in image {filename}. Skipping...")
+            continue
 
-            relative_size_ratios = []
-            for i in range(1, len(sorted_contours)):
-                engulfed_cell_area = cv2.contourArea(sorted_contours[i])
-                relative_size_ratio = engulfing_cell_area / engulfed_cell_area
-                relative_size_ratios.append((i, relative_size_ratio))
-
-            print("Relative Size Ratios (Engulfing cell to each engulfed cell):")
-            for idx, ratio in relative_size_ratios:
-                print(f"Cell {idx}: Ratio = {ratio:.2f}")
+        # Calculate centroids of contours
+        centroids = []
+        for cnt in filtered_contours:
+            M = cv2.moments(cnt)
+            if M["m00"] != 0:
+                cx = int(M["m10"] / M["m00"])
+                cy = int(M["m01"] / M["m00"])
+                centroids.append((cx, cy))
             else:
-                print("Not enough cells detected for relative size comparison.")
+                centroids.append((0, 0))  # Handle zero division if necessary
 
-        # Optional: Display image with contours
-        output_image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
-        cv2.drawContours(output_image, sorted_contours, -1, (0, 255, 0), 2)
-        cv2.imshow("Cells with Contours", output_image)
-        cv2.waitKey(0)
-        cv2.destroyAllWindows()
+        # Calculate relative size ratios with neighbors
+        filtered_contours_by_ratio = []
+        relative_size_ratios = []
+        for i, cnt in enumerate(filtered_contours):
+            # Get the area of the current cell
+            current_area = cv2.contourArea(cnt)
+
+            # Find the nearest neighbor based on centroids
+            distances = [
+                (j, np.linalg.norm(np.array(centroids[i]) - np.array(centroids[j])))
+                for j in range(len(centroids)) if j != i
+            ]
+            distances = sorted(distances, key=lambda x: x[1])  # Sort by distance
+
+            if distances:
+                nearest_neighbor_idx = distances[0][0]
+                neighbor_area = cv2.contourArea(filtered_contours[nearest_neighbor_idx])
+
+                # Calculate the size ratio
+                if neighbor_area > 0:
+                    ratio = current_area / neighbor_area
+                    relative_size_ratios.append(ratio)
+
+        # Calculate average size ratios
+        ratios_above_1 = [r for r in relative_size_ratios if r > 1]
+        ratios_below_1 = [r for r in relative_size_ratios if r < 1]
+
+        avg_ratio_above_1 = (
+            sum(ratios_above_1) / len(ratios_above_1) if ratios_above_1 else 0
+        )
+        avg_ratio_below_1 = (
+            sum(ratios_below_1) / len(ratios_below_1) if ratios_below_1 else 0
+        )
+
+        # Apply the condition for 25% above the upper average and below the lower average
+        upper_avg_plus_25 = avg_ratio_above_1 * 1.25 if avg_ratio_above_1 else 0
+        lower_avg_minus_25 = avg_ratio_below_1 * 0.75 if avg_ratio_below_1 else 0
+
+        # Filter contours based on the new conditions
+        filtered_contours_25_above = []
+        filtered_contours_25_below = []
+        for i, ratio in enumerate(relative_size_ratios):
+            if ratio > upper_avg_plus_25:
+                filtered_contours_25_above.append(filtered_contours[i])
+            elif ratio < lower_avg_minus_25:
+                filtered_contours_25_below.append(filtered_contours[i])
+
+        # Print results
+        print(f"Image: {filename}")
+        print(f"Average Ratio (Above 1): {avg_ratio_above_1:.2f}")
+        print(f"Average Ratio (Below 1): {avg_ratio_below_1:.2f}")
+        print(f"Upper Average + 25%: {upper_avg_plus_25:.2f}")
+        print(f"Lower Average - 25%: {lower_avg_minus_25:.2f}")
+        
+        # Create a copy of the original image to highlight the contours
+        image_with_highlights = image.copy()
+
+        # Highlight cells above upper average + 25% in green
+        for cnt in filtered_contours_25_above:
+            cv2.drawContours(image_with_highlights, [cnt], -1, (0, 255, 0), -1)
+
+        # Highlight cells below lower average - 25% in red
+        for cnt in filtered_contours_25_below:
+            cv2.drawContours(image_with_highlights, [cnt], -1, (0, 0, 255), -1)
+
+        # Create the segmented (binary) image without filtering
+        segmented_image = cv2.cvtColor(binary, cv2.COLOR_GRAY2BGR)
+
+        # Convert images for Matplotlib
+        original_image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        image_with_highlights_rgb = cv2.cvtColor(image_with_highlights, cv2.COLOR_BGR2RGB)
+        segmented_image_rgb = cv2.cvtColor(segmented_image, cv2.COLOR_BGR2RGB)
+
+        # Display results using Matplotlib
+        fig, ax = plt.subplots(1, 3, figsize=(18, 6))
+
+        ax[0].imshow(original_image_rgb)
+        ax[0].set_title("Original Image")
+        ax[0].axis("off")
+
+        ax[1].imshow(segmented_image_rgb)
+        ax[1].set_title("Segmented Image (No Filtering)")
+        ax[1].axis("off")
+
+        ax[2].imshow(image_with_highlights_rgb)
+        ax[2].set_title(f"Highlighted Cells (Above/Below Average)")
+        ax[2].axis("off")
+
+        plt.tight_layout()
+        plt.show()
+
