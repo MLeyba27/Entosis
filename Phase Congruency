@@ -1,0 +1,54 @@
+import cv2
+import numpy as np
+import matplotlib.pyplot as plt
+from phasepack import phasecong
+
+# Load the image
+image_path = "path_to_your_image.jpg"  # Replace with your image path
+image = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+
+# Check if the image loaded successfully
+if image is None:
+    raise FileNotFoundError(f"Image at {image_path} not found.")
+
+# Normalize the image for phase congruency analysis
+normalized_image = image / 255.0
+
+# Compute phase congruency
+pc, orient, feat_type = phasecong.phasecongmono(normalized_image)
+
+# Threshold the phase congruency map to segment entotic regions
+threshold = 0.5  # Adjust this value based on the image
+binary_mask = (pc > threshold).astype(np.uint8) * 255
+
+# Perform morphological operations to refine segmentation
+kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+binary_mask = cv2.morphologyEx(binary_mask, cv2.MORPH_CLOSE, kernel)
+
+# Apply the mask to the original image
+masked_image = cv2.bitwise_and(image, image, mask=binary_mask)
+
+# Plot results
+plt.figure(figsize=(15, 5))
+
+# Original Image
+plt.subplot(1, 3, 1)
+plt.title("Original Image")
+plt.imshow(image, cmap="gray")
+plt.axis("off")
+
+# Phase Congruency Map
+plt.subplot(1, 3, 2)
+plt.title("Phase Congruency Map")
+plt.imshow(pc, cmap="jet")
+plt.colorbar()
+plt.axis("off")
+
+# Segmented Regions
+plt.subplot(1, 3, 3)
+plt.title("Segmented Image")
+plt.imshow(masked_image, cmap="gray")
+plt.axis("off")
+
+plt.tight_layout()
+plt.show()
