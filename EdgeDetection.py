@@ -5,92 +5,102 @@ import numpy as np
 import matplotlib.pyplot as plt
 from skimage import measure, morphology
 from scipy.ndimage import binary_fill_holes
+import os
 
-# Load the image
-image_path = 'C:/Users/mvl16/OneDrive - The University of Akron/Desktop/Entosis/BxPC3_33.jpg'
-image = cv2.imread(image_path)
+# Folder path containing the images
+folder_path = 'C:/Users/mvl16/OneDrive - The University of Akron/Desktop/Entosis/'
 
-# Step 1: Original Image
-plt.figure(figsize=(10, 5))
-plt.imshow(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
-plt.title("Original Image")
-plt.axis('off')
-plt.show()
+# Loop through each image in the folder
+for filename in os.listdir(folder_path):
+    if filename.endswith('.png'):  # Process only .jpg files
+        image_path = os.path.join(folder_path, filename)
 
-# Convert to grayscale
-gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        # Load the image
+        image = cv2.imread(image_path)
 
-# Enhance contrast using adaptive histogram equalization (CLAHE)
-clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-enhanced = clahe.apply(gray)
+        # Convert to grayscale
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
-# Apply a Gaussian blur to reduce noise
-blurred = cv2.GaussianBlur(enhanced, (5, 5), 0)
+        # Enhance contrast using adaptive histogram equalization (CLAHE)
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(2, 2))
+        enhanced = clahe.apply(gray)
 
-# Use Otsu's thresholding for initial segmentation
-binary_image = cv2.adaptiveThreshold(blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 201, 5)
+        # Noise reduction
+        blurred = cv2.GaussianBlur(enhanced, (5, 5), 0)
+        blurred = cv2.medianBlur(blurred, 5)
 
-# Perform morphological operations
-kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-opened = cv2.morphologyEx(binary_image, cv2.MORPH_OPEN, kernel, iterations=2)
-closed = cv2.morphologyEx(opened, cv2.MORPH_CLOSE, kernel, iterations=2)
+        # Use adaptive thresholding for segmentation
+        binary_image = cv2.adaptiveThreshold(blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 101, 5)
 
-# Label the connected components
-labeled_image = measure.label(closed)
-regions = measure.regionprops(labeled_image)
-areas = [region.area for region in regions]
-mean_area = np.mean(areas)
+        # Morphological operations
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+        opened = cv2.morphologyEx(binary_image, cv2.MORPH_OPEN, kernel, iterations=2)
+        closed = cv2.morphologyEx(opened, cv2.MORPH_CLOSE, kernel, iterations=2)
 
-# Remove objects smaller than the mean area
-filtered_image = morphology.remove_small_objects(labeled_image, min_size=int(mean_area))
-final_image = binary_fill_holes(filtered_image)
+        # Label connected components
+        labeled_image = measure.label(closed)
+        regions = measure.regionprops(labeled_image)
+        areas = [region.area for region in regions]
+        mean_area = np.mean(areas)
 
-# Create a binary mask
-final_binary_image = (final_image > 0).astype(np.uint8) * 255
+        # Remove small objects
+        filtered_image = morphology.remove_small_objects(labeled_image, min_size=int(mean_area))
+        final_image = binary_fill_holes(filtered_image)
 
-# Find contours
-contours, _ = cv2.findContours(final_binary_image, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        # Convert to binary mask
+        final_binary_image = (final_image > 0).astype(np.uint8) * 255
 
-# Create an empty list to store crescent contours
-irregular_contours = []
+        # Find contours
+        contours, _ = cv2.findContours(final_binary_image, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
-# Loop through contours and filter for crescent shapes
-for contour in contours:
-    area = cv2.contourArea(contour)
-    perimeter = cv2.arcLength(contour, True)
+        # Highlight crescent-shaped contours
+        highlighted_image = image.copy()
+        crescent_contours = []
+        for contour in contours:
+            area = cv2.contourArea(contour)
+            if area > 0.75 * mean_area:  # Ensure the contour has a reasonable size
+                perimeter = cv2.arcLength(contour, True)
+                circularity = 4 * np.pi * (area / (perimeter ** 2)) if perimeter > 0 else 0
 
-    if perimeter > 0:
-        circularity = 4 * np.pi * (area / (perimeter ** 2))
-        
-        if circularity < 0.7:
-            hull = cv2.convexHull(contour, returnPoints=False)
-            defects = cv2.convexityDefects(contour, hull)
+                # Check circularity
+                if 0.2 < circularity < 0.65:  # Low circularity range
+                    ellipse = cv2.fitEllipse(contour)  # Fit an ellipse to the contour
+                    major_axis = max(ellipse[1])  # Major axis length
+                    minor_axis = min(ellipse[1])  # Minor axis length
+                    aspect_ratio = major_axis / minor_axis if minor_axis > 0 else 0
 
-            if defects is not None:
-                irregular_shape = False
-                defect_count = 0
-                
-                for i in range(defects.shape[0]):
-                    s, e, f, d = defects[i, 0]
-                    if d > 20 * 256:
-                        defect_count += 1
-                
-                if 1 <= defect_count <= 3:
-                    irregular_shape = True
+                    # Check aspect ratio (elongation)
+                    if aspect_ratio > 1.5:  # Crescent shapes are elongated
+                        hull = cv2.convexHull(contour, returnPoints=False)
+                        defects = cv2.convexityDefects(contour, hull)
 
-            if irregular_shape:
-                irregular_contours.append(contour)
+                        # Check convexity defects
+                        if defects is not None:
+                            inward_curves = sum(
+                                1 for i in range(defects.shape[0])
+                                if defects[i, 0][3] > 15 * 256  # Defect depth threshold
+                            )
+                            if 1 <= inward_curves <= 3:  # Crescent shapes have limited concavity
+                                crescent_contours.append(contour)
 
-# Create a copy of the original image to highlight the irregular contours
-highlighted_image = image.copy()
+        # Draw the crescent-shaped contours on the highlighted image
+        for contour in crescent_contours:
+            cv2.drawContours(highlighted_image, [contour], -1, (0, 0, 255), thickness=2)
 
-# Draw the irregular contours on the copied image
-for contour in irregular_contours:
-    cv2.drawContours(highlighted_image, [contour], -1, (0, 0, 255), thickness=2)  # Red color for highlighting
+        # Display all results in a single figure
+        fig, ax = plt.subplots(1, 3, figsize=(15, 5))
+        ax[0].imshow(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+        ax[0].set_title("Original Image")
+        ax[0].axis('off')
 
-# Display the original image with the highlighted contours
-plt.figure(figsize=(10, 5))
-plt.imshow(cv2.cvtColor(highlighted_image, cv2.COLOR_BGR2RGB))
-plt.title("Original Image with Irregular Contours Highlighted")
-plt.axis('off')
-plt.show()
+        ax[1].imshow(final_binary_image, cmap='gray')
+        ax[1].set_title("Binary Image")
+        ax[1].axis('off')
+
+        ax[2].imshow(cv2.cvtColor(highlighted_image, cv2.COLOR_BGR2RGB))
+        ax[2].set_title("Highlighted Contours")
+        ax[2].axis('off')
+
+        plt.tight_layout()
+        plt.show()
+
