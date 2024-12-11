@@ -1,0 +1,133 @@
+import cv2 as cv
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib import  rcParams
+import os
+
+
+fold = r"C:\Users\emr115\Documents\0Schooldocs\Research\Entosis\imgs\pancreaticCancer"
+for img in os.listdir(fold):
+    if img.endswith('.png') or img.endswith('.jpg'):
+        image = cv.imread((fold+"/"+img).replace("\\", '/'))
+        # image = cv.imread(r"C:/Users/emr115/Documents/0Schooldocs/Research/Entosis/imgs/pancreaticCancer/Snap-240.jpg")
+        # Turns the BGR image into a LAB image to enhance the contrast of the lab channel
+        # through histogram clipping of the image.
+        lab = cv.cvtColor(image,cv.COLOR_BGR2LAB)
+        l_channel, a, b = cv.split(lab)
+        clahe = cv.createCLAHE(clipLimit=8, tileGridSize=(50,50))
+        cl = clahe.apply(l_channel)
+        
+        # Merges the contrasted channels imto from lab to RGB
+        enhancedim = cv.cvtColor(cv.merge((cl,a,b)),cv.COLOR_LAB2BGR)
+        # enhancedim = cv.bilateralFilter(enhancedim, 5, 150, 150, cv.BORDER_CONSTANT)
+        enhancedim = cv.GaussianBlur(enhancedim, [15,15], 5)
+        enhancedim = cv.cvtColor(enhancedim, cv.COLOR_BGR2GRAY)
+        # Takes the second derivative to determine the areas where there is a high 
+        # change in gradient
+        laplace = cv.Laplacian(enhancedim, cv.CV_32F, ksize=29)
+        
+        # enhancedim = enhancedim - laplace # TRY OUT USING BOTH THE POSITIVE AND NEGATIVE MASKS AND OVERLAYING THEM?
+        # enhancedim = (enhancedim.astype(np.float32))/(np.max(enhancedim))
+        # gray = cv.cvtColor(laplace, cv.COLOR_RGB2GRAY)
+        # gray = gray-np.min(gray)
+        # scale = 255/np.max(gray)
+        # gray = gray*scale
+        # gray = gray.astype(np.uint8)
+        # gray = cv.bilateralFilter(gray, 1, 35,35, cv.BORDER_CONSTANT)
+        gray = laplace
+        
+        grayabs = cv.convertScaleAbs(gray)
+        # gray = np.absolute(gray)
+        # gray = gray - np.min(gray)
+        # scale = 255/np.max(gray)
+        # gray = gray*scale
+        # gray = gray.astype(np.uint8) 
+        grayinv = np.zeros_like(gray)
+        grayinv = cv.bitwise_not(grayabs, grayinv)
+        
+        
+        # gray = cv.cvtColor(gray, cv.COLOR_RGB2GRAY)
+        # =============================================================================
+        # ABOVE GIVES GRAY IMAGE WITH WELL-DEFINED BORDERS
+        # =============================================================================
+        
+        
+        plt.figure(figsize=(15, 5))
+        plt.title('gray')
+        plt.imshow(cv.cvtColor(grayinv, cv.COLOR_BGR2RGB))
+        plt.axis('off')
+        # rcParams['figure.dpi']= 300
+        plt.show()
+        
+        
+        BW = cv.adaptiveThreshold(grayinv, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 17, 2)
+        
+        contours, hierarchy = cv.findContours(BW, cv.RETR_TREE, cv.CHAIN_APPROX_SIMPLE)
+        
+        x = hierarchy
+        hierarchy = x[0,:,:]
+        parent = -2
+        child = -2
+        finalcnts = []
+        
+        # Eliminates the depth value for the hieararchy matrix; initializes indexing 
+        # variable for finding which contours have grandchildren
+        # x = hierarchy
+        # hierarchy = x[0,:,:]
+        i=0
+        j=0
+        ref = -2
+        for cnt in hierarchy:
+            # Finds the grandchildren contours and creates a list finalcnts
+            j=0
+        
+            if cnt[2] != -1:
+                parent = i
+                for cnt in hierarchy:
+                    # finalcnts.append(parent)
+                    if cnt[3] == parent and cnt[2] != -1:
+                        child = j
+                        for cnt in hierarchy:
+                            if cnt[3] == child:
+                                finalcnts.append(parent)
+                    j=j+1
+                    
+            i=i+1
+        
+        # Takes away any duplications and makes the variable into a list
+        finalcnts = list(set(finalcnts))
+        
+        nested_mask = np.zeros_like(BW)
+        for cnt in finalcnts:
+            smoothcnt = contours[cnt]
+            cv.drawContours(nested_mask,[smoothcnt], -1, 255, thickness=1)
+        
+        
+        allcnts = np.zeros_like(BW)
+        
+        for cnt in contours:
+            cv.drawContours(allcnts, [cnt], -1, 1, thickness = 1)
+        
+        allcnts = allcnts*255
+        
+        plt.figure(figsize=(15, 5))
+        plt.title('gray')
+        plt.imshow(cv.cvtColor(enhancedim, cv.COLOR_BGR2RGB))
+        plt.axis('off')
+        # rcParams['figure.dpi']= 300
+        plt.show()
+        
+        plt.figure(figsize=(15, 5))
+        plt.title('gray')
+        plt.imshow(cv.cvtColor(allcnts, cv.COLOR_BGR2RGB))
+        plt.axis('off')
+        # rcParams['figure.dpi']= 300
+        plt.show()
+        
+        
+        plt.figure(figsize=(15, 5))
+        plt.title('gray')
+        plt.imshow(cv.cvtColor(nested_mask, cv.COLOR_BGR2RGB))
+        plt.axis('off')
+        # rcParams['figure.dpi']= 300
+        plt.show()
