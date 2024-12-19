@@ -5,62 +5,54 @@ from matplotlib import  rcParams
 import os
 
 
-fold = r"C:\Users\emr115\Documents\0Schooldocs\Research\Entosis\imgs\pancreaticCancer"
+fold = r"C:\Users\1929e\OneDrive\Documents\0School Docs\00Research\Entosis\imgs\breastCancer"
 for img in os.listdir(fold):
     if img.endswith('.png') or img.endswith('.jpg'):
         image = cv.imread((fold+"/"+img).replace("\\", '/'))
-        # image = cv.imread(r"C:/Users/emr115/Documents/0Schooldocs/Research/Entosis/imgs/pancreaticCancer/Snap-240.jpg")
+        # image = cv.imread(r"C:\Users\1929e\OneDrive\Documents\0School Docs\00Research\Entosis\imgs\pancreaticCancer\BxPC3_34b.jpg")
         # Turns the BGR image into a LAB image to enhance the contrast of the lab channel
         # through histogram clipping of the image.
         lab = cv.cvtColor(image,cv.COLOR_BGR2LAB)
         l_channel, a, b = cv.split(lab)
-        clahe = cv.createCLAHE(clipLimit=8, tileGridSize=(50,50))
+        clahe = cv.createCLAHE(clipLimit=5, tileGridSize=(50,50))
         cl = clahe.apply(l_channel)
-        
+           
         # Merges the contrasted channels imto from lab to RGB
         enhancedim = cv.cvtColor(cv.merge((cl,a,b)),cv.COLOR_LAB2BGR)
         # enhancedim = cv.bilateralFilter(enhancedim, 5, 150, 150, cv.BORDER_CONSTANT)
-        enhancedim = cv.GaussianBlur(enhancedim, [15,15], 5)
+        enhancedim = cv.GaussianBlur(enhancedim, [9,9], 5)
         enhancedim = cv.cvtColor(enhancedim, cv.COLOR_BGR2GRAY)
         # Takes the second derivative to determine the areas where there is a high 
         # change in gradient
-        laplace = cv.Laplacian(enhancedim, cv.CV_32F, ksize=29)
-        
-        # enhancedim = enhancedim - laplace # TRY OUT USING BOTH THE POSITIVE AND NEGATIVE MASKS AND OVERLAYING THEM?
-        # enhancedim = (enhancedim.astype(np.float32))/(np.max(enhancedim))
-        # gray = cv.cvtColor(laplace, cv.COLOR_RGB2GRAY)
-        # gray = gray-np.min(gray)
-        # scale = 255/np.max(gray)
-        # gray = gray*scale
-        # gray = gray.astype(np.uint8)
-        # gray = cv.bilateralFilter(gray, 1, 35,35, cv.BORDER_CONSTANT)
+        laplace = cv.Laplacian(enhancedim, cv.CV_32F, ksize=19)
+       
         gray = laplace
         
-        grayabs = cv.convertScaleAbs(gray)
-        # gray = np.absolute(gray)
-        # gray = gray - np.min(gray)
-        # scale = 255/np.max(gray)
-        # gray = gray*scale
-        # gray = gray.astype(np.uint8) 
-        grayinv = np.zeros_like(gray)
-        grayinv = cv.bitwise_not(grayabs, grayinv)
+        gray = np.absolute(gray)
+        scale = 255/np.max(gray)
+        gray = gray*scale
+        gray = gray.astype(np.uint8) 
+        # grayinv = np.zeros_like(gray)
+        # grayinv = cv.bitwise_not(gray, grayinv)
         
-        
-        # gray = cv.cvtColor(gray, cv.COLOR_RGB2GRAY)
-        # =============================================================================
-        # ABOVE GIVES GRAY IMAGE WITH WELL-DEFINED BORDERS
-        # =============================================================================
+       
+        gray = cv.bilateralFilter(gray, 10, 15, 5, cv.BORDER_CONSTANT)
         
         
         plt.figure(figsize=(15, 5))
-        plt.title('gray')
-        plt.imshow(cv.cvtColor(grayinv, cv.COLOR_BGR2RGB))
+        # plt.title('gray')
+        plt.imshow(cv.cvtColor(gray, cv.COLOR_BGR2RGB))
         plt.axis('off')
-        # rcParams['figure.dpi']= 300
+        rcParams['figure.dpi']= 300
         plt.show()
         
         
-        BW = cv.adaptiveThreshold(grayinv, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 17, 2)
+        BW = cv.adaptiveThreshold(gray, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 13, 7)
+        # [thresh, BW] = cv.threshold(gray,85, 255, cv.THRESH_BINARY)
+        
+        kernel = np.ones((3,3),np.uint8)
+        BW = cv.dilate(BW, kernel)
+        BW = cv.erode(BW, kernel)
         
         contours, hierarchy = cv.findContours(BW, cv.RETR_TREE, cv.CHAIN_APPROX_SIMPLE)
         
@@ -89,7 +81,7 @@ for img in os.listdir(fold):
                         child = j
                         for cnt in hierarchy:
                             if cnt[3] == child:
-                                finalcnts.append(parent)
+                                finalcnts.append(child)
                     j=j+1
                     
             i=i+1
